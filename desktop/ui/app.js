@@ -1230,6 +1230,7 @@ async function loadSettings() {
 function openSettings() {
   $('#settings').classList.remove('hidden');
   $('#settings-mask').classList.remove('hidden');
+  $('#migration-password').value = '';
   loadSettings();
   clearInterval(settingsPoll);
   settingsPoll = setInterval(refreshAutomationStatus, 4000);
@@ -1306,6 +1307,77 @@ async function exportDiagnostics() {
     toast(error.message);
   } finally {
     buttons.forEach((button) => { button.disabled = false; });
+  }
+}
+
+function migrationPassword() {
+  const value = $('#migration-password').value;
+  if (value.length < 8) {
+    toast('迁移密码至少需要 8 位');
+    return '';
+  }
+  return value;
+}
+
+function setMigrationStatus(text, isError = false) {
+  const el = $('#migration-status');
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+}
+
+async function exportMigration() {
+  const password = migrationPassword();
+  if (!password) return;
+  const button = $('#btn-migration-export');
+  button.disabled = true;
+  setMigrationStatus('正在打包并加密，请稍候…');
+  try {
+    const data = await api('/migration/export', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    setMigrationStatus(`已导出（${formatSize(data.size)}）：${data.path}`);
+    try {
+      await navigator.clipboard.writeText(data.path);
+      toast('迁移包已导出，路径已复制');
+    } catch {
+      toast('迁移包已导出');
+    }
+    const warnings = data.warnings || [];
+    if (warnings.length) {
+      setMigrationStatus(`已导出（${formatSize(data.size)}），跳过 ${warnings.length} 个文件：${data.path}`);
+    }
+  } catch (error) {
+    setMigrationStatus(error.message, true);
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function importMigration() {
+  const password = migrationPassword();
+  if (!password) return;
+  if (!confirm('导入会把数据库复制到本机，并新增来源和已标定群。继续吗？')) return;
+  const button = $('#btn-migration-import');
+  button.disabled = true;
+  setMigrationStatus('请选择迁移包…');
+  try {
+    const data = await api('/migration/import', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    const summary = (data.sources || [])
+      .map((item) => `${item.platform === 'qq' ? 'QQ' : '微信'} ${item.groups} 个群`)
+      .join('、');
+    setMigrationStatus(`已导入 ${data.files} 个数据库文件（${summary}）：${data.path}`);
+    toast('导入完成，建议重启 ChatNotice');
+    $('#migration-password').value = '';
+  } catch (error) {
+    setMigrationStatus(error.message, true);
+    toast(error.message);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1658,6 +1730,8 @@ $('#btn-sync').addEventListener('click', openSync);
 $('#btn-sync-settings').addEventListener('click', openSync);
 $('#btn-diagnose').addEventListener('click', exportDiagnostics);
 $('#setup-diagnose').addEventListener('click', exportDiagnostics);
+$('#btn-migration-export').addEventListener('click', exportMigration);
+$('#btn-migration-import').addEventListener('click', importMigration);
 
 $('#setup-close').addEventListener('click', closeGroupSetup);
 $('#setup-mask').addEventListener('click', closeGroupSetup);

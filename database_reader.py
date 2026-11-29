@@ -112,12 +112,22 @@ def decode_main(source: Path, destination: Path, keys: cipher.PageKeys, prefix: 
     size = source.stat().st_size - prefix
     if size <= 0 or size % 4096:
         raise ValueError("Unsupported encrypted file size/page alignment")
+    file_pages = size // 4096
     with source.open("rb") as incoming, destination.open("xb") as output:
         incoming.seek(prefix)
-        for page_number in range(1, size // 4096 + 1):
+        first = cipher.decrypt_page(incoming.read(4096), 1, keys)
+        output.write(first)
+        # Clients may preallocate database files. Page 1 records the real
+        # page count; trailing pages beyond it are not valid ciphertext.
+        pages = struct.unpack_from(">I", first, 28)[0]
+        if not 0 < pages <= file_pages:
+            pages = file_pages
+        for page_number in range(2, pages + 1):
             page = incoming.read(4096)
+            if len(page) != 4096:
+                raise ValueError("Truncated encrypted database page")
             output.write(cipher.decrypt_page(page, page_number, keys))
-    return size // 4096
+    return pages
 
 
 def replay_wal(wal: Path, destination: Path, keys: cipher.PageKeys) -> dict:

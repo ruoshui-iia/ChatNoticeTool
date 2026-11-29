@@ -353,6 +353,24 @@
     </section>
 
     <section class="settings-section">
+      <h4>换电脑迁移</h4>
+      <p class="settings-desc">导出加密迁移包（含已标定群的数据库和密钥）。在新电脑导入后无需登录微信/QQ 即可读取；导出前建议先退出客户端。</p>
+      <label class="settings-row">
+        <span class="settings-key">迁移密码<small>至少 8 位，丢失无法恢复</small></span>
+        <div class="key-row">
+          <input id="migration-password" type="password" autocomplete="new-password" placeholder="用于加密迁移包">
+        </div>
+      </label>
+      <div class="settings-row">
+        <span class="settings-key">迁移包<small id="migration-status">未操作</small></span>
+        <div class="settings-actions">
+          <button id="btn-migration-export" class="ghost-btn small-btn" type="button">导出</button>
+          <button id="btn-migration-import" class="ghost-btn small-btn" type="button">导入</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-section">
       <h4>启动</h4>
       <label class="settings-row switch-row">
         <span class="settings-key">开机自启<small>登录 Windows 后自动运行 ChatNotice</small></span>

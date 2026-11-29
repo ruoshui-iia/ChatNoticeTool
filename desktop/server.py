@@ -34,7 +34,7 @@ from . import automation, diagnostics, manual_sync, setup_groups
 from .scheduler import scheduler
 from .tunnel import tunnel
 
-APP_VERSION = '2.1.5-dev'
+APP_VERSION = '2.1.6'
 UI_DIR = Path(__file__).resolve().parent / 'ui'
 VIRTUAL_NETWORKS = [ipaddress.ip_network('198.18.0.0/15')]
 RATE_LIMIT = 120
@@ -203,6 +203,10 @@ class SyncCommit(BaseModel):
     batch_id: str
     items: list[SyncItem]
     mode: str = 'plain'
+
+
+class MigrationRequest(BaseModel):
+    password: str
 
 
 class AutomationSettings(BaseModel):
@@ -431,6 +435,26 @@ def create_app() -> FastAPI:
             return {'ok': True, **diagnostics.run()}
         except Exception as error:
             raise HTTPException(500, str(error))
+
+    @app.post('/api/migration/export')
+    def migration_export(body: MigrationRequest, request: Request):
+        if not _is_trusted_local(request):
+            raise HTTPException(403, '仅本机可导出迁移包')
+        try:
+            from chat_migration import export_package
+            return {'ok': True, **export_package(body.password)}
+        except (OSError, RuntimeError, ValueError) as error:
+            raise HTTPException(400, str(error))
+
+    @app.post('/api/migration/import')
+    def migration_import(body: MigrationRequest, request: Request):
+        if not _is_trusted_local(request):
+            raise HTTPException(403, '仅本机可导入迁移包')
+        try:
+            from chat_migration import import_package
+            return {'ok': True, **import_package(body.password)}
+        except (OSError, RuntimeError, ValueError) as error:
+            raise HTTPException(400, str(error))
 
     @app.get('/api/setup/status')
     def setup_status(request: Request):

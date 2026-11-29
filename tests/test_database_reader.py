@@ -145,6 +145,14 @@ class ReaderTests(unittest.TestCase):
                 self.assertTrue(all(v >= 0 for v in report['timings'].values()))
             self.assertEqual(list(scratch.iterdir()), [])
             self.assertEqual(source.read_bytes(), ciphertext)
+            padded = ciphertext + bytes(4096 * 2)
+            source.write_bytes(padded)
+            with patch.object(db, 'load_secrets', return_value={'wechat': {str(source.resolve()): raw.hex()}}), \
+                    patch.object(db, 'project_path', side_effect=lambda relative: scratch):
+                with db.open_database(config, 'wechat', 'contact.db') as (connection, report):
+                    self.assertEqual(report['main_pages'], 1)
+                    self.assertEqual(connection.execute('PRAGMA quick_check').fetchone()[0], 'ok')
+            self.assertEqual(list(scratch.iterdir()), [])
             damaged = bytearray(ciphertext)
             damaged[100] ^= 1
             source.write_bytes(damaged)
